@@ -3,7 +3,7 @@ id: WE-261219-o8t3
 title: "Clean house: CI green, pipe bug, duplicate tickets, screenshots"
 status: active
 created: 2026-12-19T10:25:08.880Z
-last_updated: 2026-12-19T10:25:08.880Z
+last_updated: 2026-12-19T11:20:09.809Z
 objective: "First docs/STRATEGY.md milestone (due 2026-11-08): CI green on 3 of 3 jobs, the hub-table pipe bug fixed, 82 duplicate ticket files and 13 MB of tracked screenshots removed."
 labels: ['clean-house']
 ---
@@ -22,7 +22,7 @@ Baseline measured 2026-12-19 on main at 6b4a032. Markdown Lint: 327 errors in 33
 
 | Ticket | Title | Status |
 |--------|-------|--------|
-| [[TKT-o8t3-001_linter_treat_a_backslash_escaped_pipe_inside_a_wik|TKT-o8t3-001]] | Linter: treat a backslash-escaped pipe inside a wikilink as the alias separator, so escaped table links resolve | pending |
+| [[TKT-o8t3-001_linter_treat_a_backslash_escaped_pipe_inside_a_wik|TKT-o8t3-001]] | Linter: treat a backslash-escaped pipe inside a wikilink as the alias separator, so escaped table links resolve | completed |
 | [[TKT-o8t3-002_escape_the_wikilink_alias_pipe_in_hub_tickets_tabl|TKT-o8t3-002]] | Escape the wikilink alias pipe in hub Tickets tables at both emit sites, with a check that fails on the old output | pending |
 | [[TKT-o8t3-003_re_sync_the_hubs_written_with_the_unescaped_pipe_a|TKT-o8t3-003]] | Re-sync the hubs written with the unescaped pipe and confirm MD056 goes from 58 to 0 | pending |
 | [[TKT-o8t3-004_remove_the_82_date_keyed_duplicate_ticket_files_le|TKT-o8t3-004]] | Remove the 82 date-keyed duplicate ticket files left by the 2026-01-01 migration, after proving nothing unique is lost | pending |

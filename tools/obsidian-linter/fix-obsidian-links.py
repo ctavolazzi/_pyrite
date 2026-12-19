@@ -26,6 +26,11 @@ import argparse
 class ObsidianLinkFixer:
     """Comprehensive Obsidian link fixer for work efforts and tickets."""
 
+    # A wikilink whose alias pipe is escaped, [[target\|alias]]. A bare pipe
+    # ends a table cell, so this is the form a link with an alias has to take
+    # on a table row, and the fixes below must leave it exactly as written.
+    ESCAPED_WIKILINK_PATTERN = re.compile(r'\[\[[^\]]*\\\|[^\]]*\]\]')
+
     def __init__(self, root_path: str = ".", scope: Optional[str] = None, dry_run: bool = False):
         self.root_path = Path(root_path).resolve()
         self.scope = scope
@@ -83,6 +88,38 @@ class ObsidianLinkFixer:
                         self.ticket_map[ticket_id] = obsidian_path
                         self.we_tickets[we_id].append(ticket_id)
 
+    @staticmethod
+    def _is_table_row(content: str, pos: int) -> bool:
+        """
+        True when the line holding pos is a markdown table row.
+
+        A table row is a line whose first non-blank character is a pipe,
+        which is how every Tickets table the tools write is laid out. The
+        same rule as check.py and validate.py, so a link the linter reads as
+        a table link is one this fixer leaves alone.
+        """
+        line_start = content.rfind('\n', 0, pos) + 1
+        line_end = content.find('\n', pos)
+        if line_end == -1:
+            line_end = len(content)
+        return content[line_start:line_end].lstrip().startswith('|')
+
+    def _unless_escaped_table_link(self, replacement: str):
+        """
+        Wrap a link rewrite so an escaped link on a table row comes back unchanged.
+
+        The patterns below end in a bare pipe, and the character class in
+        front of it, which stops only at a closing bracket, swallows the
+        backslash of an escaped one. Without this they turn an escaped table
+        link into a bare one and add a column to the row. Every other match
+        gets exactly what re.sub would have made of the template.
+        """
+        def rewrite(match):
+            if '\\|' in match.group(0) and self._is_table_row(match.string, match.start()):
+                return match.group(0)
+            return match.expand(replacement)
+        return rewrite
+
     def fix_frontmatter(self, content: str) -> str:
         """Remove wikilinks from frontmatter (should be plain values)."""
         frontmatter_match = re.match(r'^(---\s*\n)(.*?)(\n---\s*\n)', content, re.DOTALL)
@@ -124,7 +161,7 @@ class ObsidianLinkFixer:
             ]
 
             for pattern, replacement in patterns:
-                content = re.sub(pattern, replacement, content)
+                content = re.sub(pattern, self._unless_escaped_table_link(replacement), content)
 
         if content != original:
             self.stats['we_links_fixed'] += 1
@@ -145,7 +182,7 @@ class ObsidianLinkFixer:
             ]
 
             for pattern, replacement in patterns:
-                content = re.sub(pattern, replacement, content)
+                content = re.sub(pattern, self._unless_escaped_table_link(replacement), content)
 
         if content != original:
             self.stats['ticket_links_fixed'] += 1
@@ -184,6 +221,18 @@ class ObsidianLinkFixer:
                 continue
 
             if in_table and '|' in line:
+                # A row holding [[target\|alias]] already has the form a table
+                # needs. The split below cuts on every pipe, so it would cut
+                # that link in two at the escaped pipe, and the ID cell pass
+                # would swap it for an [ID](path) link. Keep the row exactly
+                # as written. Re-joining a split row also re-spaces it, so
+                # passing the row through is the only way to keep it
+                # byte-identical.
+                if (self.ESCAPED_WIKILINK_PATTERN.search(line)
+                        and self._is_table_row(line, 0)):
+                    fixed_lines.append(line)
+                    continue
+
                 # We're in a table row - use HTML links instead of wikilinks
                 fixed_line = line
 

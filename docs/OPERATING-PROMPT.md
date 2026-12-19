@@ -63,6 +63,7 @@ job commits there too.
     python3 ~/Code/active/_pyrite/tools/work-effort/verify_cli.py        # 59 checks
     python3 ~/Code/active/_pyrite/tools/work-effort/verify_edge_cases.py # 57 checks
     python3 ~/Code/active/_pyrite/tools/obsidian-linter/verify_readonly.py
+    python3 ~/Code/active/_pyrite/tools/obsidian-linter/verify_escaped_pipe.py # 42 checks
 
     # before believing your own tests
     cd ~/Code/active/sightglass && npm test
