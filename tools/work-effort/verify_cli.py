@@ -97,8 +97,8 @@ with tempfile.TemporaryDirectory() as tmp:
     # 1. A pipe in a title lands in a markdown table cell.
     #
     #    Counting raw pipes cannot test this, and my first attempt to do so
-    #    was simply wrong: a correct row already holds 5 of them, 4 cell
-    #    delimiters plus the one inside [[stem|ID]], and the fix escapes to
+    #    was simply wrong: a correct row already holds 4 of them, the cell
+    #    delimiters of a three-column row, and the fix escapes to
     #    \| which still contains the character. The question is how many CELLS
     #    a markdown renderer sees, so compare against a title with no pipe.
     def ticket_row(title):
@@ -120,6 +120,14 @@ with tempfile.TemporaryDirectory() as tmp:
         f"(piped {cell_count(piped_row)} vs plain {cell_count(plain_row)})",
     )
     check("a\\|b" in piped_row, "the pipe is escaped rather than dropped")
+    # The comparison above is relative, so it passes even when every row is
+    # one cell too wide. Pin the absolute count to the header row as well.
+    header_cells = cell_count("| Ticket | Title | Status |")
+    check(
+        cell_count(plain_row) == header_cells,
+        f"a ticket row has the header's cell count "
+        f"(row {cell_count(plain_row)} vs header {header_cells})",
+    )
 
     # 2. Hostile titles must survive a REAL yaml parser, not a naive one.
     #

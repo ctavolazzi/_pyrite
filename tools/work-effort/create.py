@@ -220,9 +220,16 @@ def cmd_sync(work_efforts_dir: Path, we_id: str, dry_run: bool = False) -> int:
         # pointing at a filename nothing had written, so the wikilink dangled
         # while sync reported success. A link derived from metadata can go
         # stale; a link derived from the path cannot.
+        #
+        # No alias: the pipe in [[stem|id]] is a cell delimiter to a GFM
+        # parser, so the row would split into four cells under a three-column
+        # header. Escaping it as \| keeps the table whole, but the linter then
+        # reads the target as "stem\" and reports a broken link. A bare
+        # [[stem]] satisfies both. Keep in step with format_index_file in
+        # plugins/helpers.py.
         stem = path.stem
         table += (
-            f"| [[{stem}|{ticket['id']}]] "
+            f"| [[{stem}]] "
             f"| {escape_table_cell(ticket['title'])} "
             f"| {ticket.get('status', 'pending')} |\n"
         )

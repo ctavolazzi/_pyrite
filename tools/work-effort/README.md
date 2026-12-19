@@ -65,9 +65,14 @@ key for a ticket is its full filename stem. So:
 |------|--------|
 | `TKT-tfxo-001` bare | flagged: unlinked reference |
 | `[[TKT-tfxo-001]]` | flagged: broken wikilink, target not found |
+| `[[TKT-tfxo-001_wire_page_coverage]]` | resolves |
 | `[[TKT-tfxo-001_wire_page_coverage\|TKT-tfxo-001]]` | resolves |
 
-Only the third form satisfies both linter rules. `sanitize_title` truncates at 50
+The last two forms satisfy both linter rules. The hub's Tickets table uses the
+bare stem, because inside a table the pipe in an alias is a cell delimiter: a GFM
+parser splits `[[stem|id]]` across two cells and the row no longer matches the
+header. Escaping it as `\|` keeps the table whole, but the linter then reads the
+target as `stem\` and reports a broken link. `sanitize_title` truncates at 50
 characters, so the stem is not derivable by eye. `ticket_file_stem()` in
 `plugins/helpers.py` is shared by the code that writes the file and the code that
 links to it, which is what keeps them from drifting apart. Do not inline it.

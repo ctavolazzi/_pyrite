@@ -514,8 +514,11 @@ last_updated: {created_iso}
         for ticket in tickets:
             stem = ticket_file_stem(ticket['id'], ticket['title'])
             ticket_status = ticket.get('status', 'pending')
+            # No alias: the pipe in [[stem|id]] is a cell delimiter to a GFM
+            # parser and splits the row. See cmd_sync in
+            # tools/work-effort/create.py, which writes the same row.
             content += (
-                f"| [[{stem}|{ticket['id']}]] "
+                f"| [[{stem}]] "
                 f"| {escape_table_cell(ticket['title'])} "
                 f"| {ticket_status} |\n"
             )

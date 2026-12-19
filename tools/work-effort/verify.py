@@ -110,10 +110,19 @@ check(fm['objective'] == 'Do the thing', "objective in frontmatter")
 check('## Tickets' in content, "Tickets table rendered")
 for ticket in tickets:
     stem = ticket_file_stem(ticket['id'], ticket['title'])
-    check(f"[[{stem}|{ticket['id']}]]" in content, f"link to {ticket['id']} uses exact stem")
+    check(f"[[{stem}]]" in content, f"link to {ticket['id']} uses exact stem")
+    check(f"[[{stem}|" not in content, f"link to {ticket['id']} carries no alias pipe")
 check(
-    len(re.findall(r'TKT-abcd-00\d', content.split('## Tickets')[1])) == 4,
-    "every ticket ID mention in the table body sits inside a wikilink or the alias",
+    len(re.findall(r'TKT-abcd-00\d', content.split('## Tickets')[1])) == 2,
+    "every ticket ID mention in the table body sits inside a wikilink",
+)
+# A GFM parser splits a row on every pipe that is not backslash-escaped, so
+# each data row must split into as many cells as the header row.
+table_lines = [ln for ln in content.split('## Tickets')[1].splitlines() if ln.startswith('|')]
+cells = [len(re.split(r'(?<!\\)\|', ln)) for ln in table_lines]
+check(
+    len(table_lines) == 4 and len(set(cells)) == 1,
+    f"every Tickets row has the header's cell count under GFM splitting, got {cells}",
 )
 
 print("\ncreate_ticket_file, ticket-tool and todoist keyword sets")
