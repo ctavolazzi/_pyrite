@@ -16,6 +16,7 @@ or a leading dash is not exotic: it is what happens the first time someone
 pastes a real todo list.
 """
 
+import os
 import re
 import subprocess
 import sys
@@ -283,6 +284,43 @@ with tempfile.TemporaryDirectory() as tmp:
     check(seq_we not in r.stdout, "status filter excludes an active one")
     r = tkt(base, "list", "--we", seq_we)
     check("tickets" in r.stdout, "ticket list runs for one work effort")
+
+print("\nlauncher through a symlink")
+# The launcher used to look for its tools beside the path it was started by.
+# Through a link such as ~/bin/pyrite that is ~/bin, so every verb failed
+# with "can't open file .../bin/tools/...". Each call starts outside the
+# checkout, the way a launcher on PATH is used.
+LAUNCHER = REPO / "pyrite"
+with tempfile.TemporaryDirectory() as tmp:
+    tmp = Path(tmp)
+    ledger = tmp / "_work_efforts"
+    ledger.mkdir()
+    bindir = tmp / "bin"
+    bindir.mkdir()
+    absolute = bindir / "pyrite"
+    absolute.symlink_to(LAUNCHER)
+    relative = bindir / "pyrite-relative"
+    relative.symlink_to(os.path.relpath(LAUNCHER, bindir))
+    chained = tmp / "pyrite-chained"
+    chained.symlink_to(absolute)
+
+    def via(link, *args):
+        return subprocess.run(
+            [sys.executable, str(link), *args, "--work-efforts-dir", str(ledger)],
+            capture_output=True, text=True, cwd=tmp,
+        )
+
+    r = via(absolute, "we", "list")
+    check(r.returncode == 0,
+          f"we list runs through an absolute symlink (stderr: {r.stderr.strip()[:70]})")
+    check("No work efforts found" in r.stdout, "the symlinked launcher reached the real tool")
+    r = via(relative, "ticket", "list")
+    check(r.returncode == 0,
+          f"ticket list runs through a relative symlink (stderr: {r.stderr.strip()[:70]})")
+    r = via(chained, "we", "create", "--title", "Through a link", "--todo", "one")
+    wid = we_id_from(r.stdout)
+    check(wid is not None and index_of(ledger, wid) is not None,
+          "we create through a symlink to a symlink writes into the given ledger")
 
 print(f"\n{checks} checks, {len(failures)} failed")
 for f in failures:
