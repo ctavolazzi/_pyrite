@@ -32,6 +32,8 @@ if str(_repo_root) not in sys.path:
     sys.path.insert(0, str(_repo_root))
 
 from plugins.helpers import (  # noqa: E402
+    missing_work_efforts_dir_message,
+    resolve_work_efforts_dir,
     iso_z,
     escape_table_cell,
     generate_we_id,
@@ -430,22 +432,22 @@ def main():
     )
     parser.add_argument(
         "--work-efforts-dir",
-        help="Base directory for work efforts (default: <repo root>/_work_efforts)",
+        help=(
+            "Base directory for work efforts (default: $PYRITE_WORK_EFFORTS_DIR, "
+            "else _work_efforts at the git root of the current directory)"
+        ),
     )
 
     args = parser.parse_args()
-    # Default relative to the repo, not the shell's cwd. `pyrite` lives at the
-    # repo root but is run from anywhere, and a cwd-relative default fails
-    # silently from a subdirectory: the command reports "work efforts
-    # directory not found" and the status change never lands.
-    base = (
-        Path(args.work_efforts_dir).resolve()
-        if args.work_efforts_dir
-        else _repo_root / "_work_efforts"
-    )
+    # The flag, then $PYRITE_WORK_EFFORTS_DIR, then _work_efforts at the git
+    # root of the cwd, so the tool works on the repo you stand in. The git
+    # root, not the cwd itself: a cwd-relative default fails silently from a
+    # subdirectory, the command reports "work efforts directory not found"
+    # and the status change never lands. See resolve_work_efforts_dir().
+    base, source = resolve_work_efforts_dir(args.work_efforts_dir)
 
     if not base.exists():
-        print(f"Error: Work efforts directory not found: {base}", file=sys.stderr)
+        print(missing_work_efforts_dir_message(base, source), file=sys.stderr)
         return 1
 
     if args.action == "list":

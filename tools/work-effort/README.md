@@ -42,7 +42,7 @@ pyrite we list --filter-status active
 | `--we` | `-w` | Use this work effort ID instead of generating one |
 | `--filter-status` | | list only: show work efforts with this status |
 | `--dry-run` | | Report what would be created, write nothing |
-| `--work-efforts-dir` | | Base directory (default: `_work_efforts`) |
+| `--work-efforts-dir` | | Base directory. Default: `$PYRITE_WORK_EFFORTS_DIR`, else `_work_efforts` at the git root of the current directory, else this checkout's own `_work_efforts` outside any git repo. It must already exist |
 
 ## What gets written
 
@@ -84,8 +84,8 @@ condition, not something this tool introduces.
 ## Verification
 
 ```bash
-python3 tools/work-effort/verify.py       # 25 checks on plugins/helpers.py
-python3 tools/work-effort/verify_cli.py   # 52 checks on the CLI surface
+python3 tools/work-effort/verify.py       # 28 checks on plugins/helpers.py
+python3 tools/work-effort/verify_cli.py   # 80 checks on the CLI surface
 pyrite lint --scope _work_efforts/WE-260730-tfxo_sightglass_follow_through
 ```
 

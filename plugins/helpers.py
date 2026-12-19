@@ -5,6 +5,7 @@ Common utilities for generating work effort IDs, sanitizing titles,
 and validating folder names using the naming linter.
 """
 
+import os
 import re
 import random
 import string
@@ -290,6 +291,80 @@ def find_work_effort_by_id(base_path: Path, we_id: str) -> Optional[Path]:
             return entry
 
     return None
+
+
+WORK_EFFORTS_ENV = "PYRITE_WORK_EFFORTS_DIR"
+_PYRITE_ROOT = Path(__file__).resolve().parent.parent
+
+
+def find_git_root(start: Path) -> Optional[Path]:
+    """
+    The nearest directory at or above start that holds a .git entry.
+
+    Walks the filesystem rather than running `git rev-parse`, which exits
+    128 in a repo owned by another user and would quietly send the caller
+    to the wrong ledger. A .git file (a worktree or a submodule) counts the
+    same as a .git directory.
+    """
+    for folder in (start, *start.parents):
+        if (folder / ".git").exists():
+            return folder
+    return None
+
+
+def resolve_work_efforts_dir(
+    flag: Optional[str] = None,
+    cwd: Optional[Path] = None,
+) -> tuple[Path, str]:
+    """
+    Pick the work effort ledger for `pyrite we` and `pyrite ticket`.
+    The first rule that applies wins:
+
+      1. the --work-efforts-dir flag
+      2. the PYRITE_WORK_EFFORTS_DIR environment variable
+      3. _work_efforts at the git root of the current directory
+      4. this _pyrite checkout's own _work_efforts, the old default, used
+         only when the current directory is not inside a git repo
+
+    Rule 3 makes the tools work on the repo you stand in, from any
+    subdirectory of it. Inside this checkout it gives the old answer.
+
+    Returns:
+        (path, source): source says which rule chose the path, for errors
+    """
+    if flag:
+        return Path(flag).resolve(), "--work-efforts-dir"
+    env = os.environ.get(WORK_EFFORTS_ENV)
+    if env:
+        return Path(env).expanduser().resolve(), f"${WORK_EFFORTS_ENV}"
+    here = (cwd or Path.cwd()).resolve()
+    root = find_git_root(here)
+    if root:
+        return root / "_work_efforts", f"the git root of {here}"
+    return (
+        _PYRITE_ROOT / "_work_efforts",
+        f"the fallback to this _pyrite checkout ({here} is not in a git repo)",
+    )
+
+
+def missing_work_efforts_dir_message(path: Path, source: str) -> str:
+    """
+    The error both CLIs print when the chosen ledger does not exist.
+
+    Some repos keep their ledger in _work_efforts_ on purpose. The tools
+    never pick that up on their own, but the message points at it.
+    """
+    lines = [
+        f"Error: Work efforts directory not found: {path}",
+        f"  Chosen by {source}. Create it, pass --work-efforts-dir, "
+        f"or set {WORK_EFFORTS_ENV}.",
+    ]
+    underscored = path.with_name(path.name + "_")
+    if path.name == "_work_efforts" and underscored.is_dir():
+        lines.append(
+            f"  {underscored} exists. To use it, pass --work-efforts-dir {underscored}"
+        )
+    return "\n".join(lines)
 
 
 def generate_ticket_id(we_id: str, sequence: int) -> str:

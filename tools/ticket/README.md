@@ -12,7 +12,7 @@ Uses `plugins.helpers` (create_ticket_file, generate_ticket_id, find_work_effort
 pyrite ticket create --we WE-260127-abcd --title "Fix login bug"
 pyrite ticket create --we WE-260127-abcd --title "Add tests" --desc "Unit tests for auth"
 
-# Direct (from _pyrite or project with _work_efforts)
+# Direct (from anywhere in a git repo with _work_efforts at its root)
 python3 tools/ticket/create.py --we WE-260127-abcd --title "Fix bug"
 
 # Custom work efforts directory
@@ -38,7 +38,7 @@ Tickets table matches the ticket files.
 | `--we` | `-w` | Work effort ID (required) |
 | `--title` | `-t` | Ticket title (required) |
 | `--desc` | `-d` | Ticket description |
-| `--work-efforts-dir` | | Base directory (default: _work_efforts) |
+| `--work-efforts-dir` | | Base directory. Default: `$PYRITE_WORK_EFFORTS_DIR`, else `_work_efforts` at the git root of the current directory, else this checkout's own `_work_efforts` outside any git repo. It must already exist |
 
 ## Output
 

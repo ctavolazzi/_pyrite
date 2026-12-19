@@ -330,6 +330,109 @@ with tempfile.TemporaryDirectory() as tmp:
     check(wid is not None and index_of(ledger, wid) is not None,
           "we create through a symlink to a symlink writes into the given ledger")
 
+print("\ndefault ledger")
+# With no --work-efforts-dir both tools used to read and write this
+# checkout's own _work_efforts, whatever repo you stood in. The default is
+# now $PYRITE_WORK_EFFORTS_DIR, else _work_efforts at the git root of the
+# cwd, and this checkout only outside any git repo. Nothing here may write
+# to this checkout's ledger: the one create runs only after a read-only
+# list has shown that the default points into the throwaway repo.
+ENV_NAME = "PYRITE_WORK_EFFORTS_DIR"
+OWN_LEDGER = REPO / "_work_efforts"
+own_before = sorted(p.name for p in OWN_LEDGER.iterdir())
+
+
+def bare(tool, cwd, *args, env=None):
+    """Run a tool with no --work-efforts-dir and no inherited env var."""
+    clean = {k: v for k, v in os.environ.items() if k != ENV_NAME}
+    clean.update(env or {})
+    return subprocess.run(
+        [sys.executable, str(tool), *args],
+        capture_output=True, text=True, cwd=cwd, env=clean,
+    )
+
+
+with tempfile.TemporaryDirectory() as tmp:
+    tmp = Path(tmp).resolve()
+    repo = tmp / "repo"
+    deep = repo / "sub" / "deeper"
+    deep.mkdir(parents=True)
+    (repo / ".git").mkdir()
+    ledger = repo / "_work_efforts"
+    ledger.mkdir()
+
+    r = bare(WE_TOOL, deep, "list")
+    points_here = r.returncode == 0 and f"in {ledger}" in r.stdout
+    check(points_here, "we list from two levels down reads <git root>/_work_efforts")
+    r = bare(TKT_TOOL, repo / "sub", "list")
+    check(r.returncode == 0 and "No tickets found" in r.stdout, "ticket list reads the same ledger")
+    if points_here:
+        r = bare(WE_TOOL, repo / "sub", "create", "--title", "Probe", "--todo", "one")
+        wid = we_id_from(r.stdout)
+        check(wid is not None and index_of(ledger, wid) is not None,
+              "we create with no flag writes into the repo you stand in")
+        tid = f"TKT-{wid.split('-')[-1]}-001" if wid else "TKT-none-001"
+        r = bare(TKT_TOOL, deep, "status", "--id", tid, "--status", "completed")
+        check(r.returncode == 0, "ticket status finds that ticket with no flag")
+    else:
+        check(False, "we create with no flag (not run: the default is not the temp repo)")
+        check(False, "ticket status with no flag (not run, as above)")
+
+    worktree = tmp / "worktree"
+    (worktree / "src").mkdir(parents=True)
+    (worktree / ".git").write_text("gitdir: /somewhere/else\n")
+    (worktree / "_work_efforts").mkdir()
+    r = bare(WE_TOOL, worktree / "src", "list")
+    check(f"in {worktree / '_work_efforts'}" in r.stdout,
+          "a .git file (a worktree or a submodule) marks the root too")
+
+    empty = tmp / "empty"
+    (empty / "sub").mkdir(parents=True)
+    (empty / ".git").mkdir()
+    # --dry-run, so a regression cannot write: the existence check comes first.
+    r = bare(WE_TOOL, empty / "sub", "create", "--title", "Probe", "--todo", "one", "--dry-run")
+    check(r.returncode == 1 and f"not found: {empty / '_work_efforts'}" in r.stderr,
+          "a repo with no _work_efforts is refused, and the error names its ledger")
+    check(ENV_NAME in r.stderr and "--work-efforts-dir" in r.stderr,
+          "the refusal says how to point somewhere else")
+    check(not (empty / "_work_efforts").exists(), "the refusal created nothing")
+    (empty / "_work_efforts_").mkdir()
+    r = bare(TKT_TOOL, empty, "list")
+    check(r.returncode == 1 and f"{empty / '_work_efforts_'} exists" in r.stderr,
+          "a _work_efforts_ ledger beside it is named, not used")
+
+    elsewhere = tmp / "elsewhere" / "_work_efforts"
+    elsewhere.mkdir(parents=True)
+    r = bare(WE_TOOL, deep, "list", env={ENV_NAME: str(elsewhere)})
+    check(f"in {elsewhere}" in r.stdout, f"{ENV_NAME} beats the git root")
+    r = bare(WE_TOOL, deep, "list", "--work-efforts-dir", str(worktree / "_work_efforts"),
+             env={ENV_NAME: str(elsewhere)})
+    check(f"in {worktree / '_work_efforts'}" in r.stdout,
+          f"--work-efforts-dir beats {ENV_NAME}")
+    r = bare(WE_TOOL, deep, "list",
+             env={ENV_NAME: "~/_work_efforts", "HOME": str(elsewhere.parent)})
+    check(f"in {elsewhere}" in r.stdout, f"a ~ in {ENV_NAME} is expanded")
+    r = bare(WE_TOOL, empty, "list", env={ENV_NAME: ""})
+    check(f"not found: {empty / '_work_efforts'}" in r.stderr,
+          f"an empty {ENV_NAME} counts as unset")
+
+    # Inside this checkout, and outside any git repo, the answer is the old one.
+    expected = we(OWN_LEDGER, "list").stdout
+    r = bare(WE_TOOL, REPO / "mcp-servers", "list")
+    check(r.returncode == 0 and r.stdout == expected,
+          "from a subdirectory of _pyrite the default is still its own ledger")
+    loose = tmp / "loose"
+    loose.mkdir()
+    if any((p / ".git").exists() for p in (loose, *loose.parents)):
+        print("  skip outside-git fallback: the temp dir is inside a git repo")
+    else:
+        r = bare(WE_TOOL, loose, "list")
+        check(r.returncode == 0 and r.stdout == expected,
+              "outside any git repo the default falls back to this checkout")
+
+check(sorted(p.name for p in OWN_LEDGER.iterdir()) == own_before,
+      "this checkout's own ledger was not touched")
+
 print(f"\n{checks} checks, {len(failures)} failed")
 for f in failures:
     print(f"  FAILED: {f}")

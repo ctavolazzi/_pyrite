@@ -49,7 +49,8 @@ job commits there too.
 
 ## 3. THE COMMANDS THAT MATTER
 
-    # from anywhere
+    # from anywhere. The ledger is $PYRITE_WORK_EFFORTS_DIR, else _work_efforts
+    # at the git root of the directory you stand in
     python3 ~/Code/active/_pyrite/tools/work-effort/create.py list
     python3 ~/Code/active/_pyrite/tools/work-effort/create.py list --filter-status active
     python3 ~/Code/active/_pyrite/tools/work-effort/create.py sync  --we WE-260730-tfxo
@@ -59,8 +60,8 @@ job commits there too.
     python3 ~/Code/active/_pyrite/tools/ticket/create.py status --id TKT-tfxo-009 --status completed
 
     # before believing the tooling
-    python3 ~/Code/active/_pyrite/tools/work-effort/verify.py            # 25 checks
-    python3 ~/Code/active/_pyrite/tools/work-effort/verify_cli.py        # 59 checks
+    python3 ~/Code/active/_pyrite/tools/work-effort/verify.py            # 28 checks
+    python3 ~/Code/active/_pyrite/tools/work-effort/verify_cli.py        # 80 checks
     python3 ~/Code/active/_pyrite/tools/work-effort/verify_edge_cases.py # 57 checks
     python3 ~/Code/active/_pyrite/tools/obsidian-linter/verify_readonly.py
 

@@ -21,6 +21,8 @@ if str(_repo_root) not in sys.path:
     sys.path.insert(0, str(_repo_root))
 
 from plugins.helpers import (  # noqa: E402
+    missing_work_efforts_dir_message,
+    resolve_work_efforts_dir,
     find_work_effort_by_id,
     generate_ticket_id,
     next_ticket_sequence,
@@ -188,21 +190,21 @@ def main():
     )
     parser.add_argument(
         "--work-efforts-dir",
-        help="Base directory for work efforts (default: <repo root>/_work_efforts)",
+        help=(
+            "Base directory for work efforts (default: $PYRITE_WORK_EFFORTS_DIR, "
+            "else _work_efforts at the git root of the current directory)"
+        ),
     )
 
     args = parser.parse_args()
-    # Default relative to the repo, not the shell's cwd. See the same note in
-    # tools/work-effort/create.py: a cwd-relative default makes every verb
-    # fail from a subdirectory, which cost a silently-skipped status change.
-    base = (
-        Path(args.work_efforts_dir).resolve()
-        if args.work_efforts_dir
-        else _repo_root / "_work_efforts"
-    )
+    # The flag, then $PYRITE_WORK_EFFORTS_DIR, then _work_efforts at the git
+    # root of the cwd. See the same note in tools/work-effort/create.py: a
+    # cwd-relative default makes every verb fail from a subdirectory, which
+    # cost a silently-skipped status change.
+    base, source = resolve_work_efforts_dir(args.work_efforts_dir)
 
     if not base.exists():
-        print(f"Error: Work efforts directory not found: {base}", file=sys.stderr)
+        print(missing_work_efforts_dir_message(base, source), file=sys.stderr)
         return 1
 
     if args.action == "list":
