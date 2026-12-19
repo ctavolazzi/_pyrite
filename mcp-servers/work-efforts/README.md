@@ -16,8 +16,11 @@ MCP server for managing work efforts and tickets with date-based IDs.
 
 ## Folder Structure
 
+The ledger folder is `_work_efforts`, the name the `pyrite we` CLI writes. A repo that
+has only `_work_efforts_` keeps using it. List and search read both.
+
 ```
-_work_efforts_/
+_work_efforts/
 ├── WE-251227-a1b2_api_architecture/
 │   ├── WE-251227-a1b2_index.md      # Main WE file
 │   └── tickets/
@@ -34,7 +37,7 @@ _work_efforts_/
 | `create_ticket` | Create TKT in work effort's tickets/ folder |
 | `list_work_efforts` | List all WEs with status and ticket count |
 | `list_tickets` | List tickets in a specific WE |
-| `update_work_effort` | Update WE status, add progress/commits |
+| `update_work_effort` | Update WE status, add progress/commits. Refuses `completed` while a ticket is not completed |
 | `update_ticket` | Update ticket status, files changed, notes |
 | `search_work_efforts` | Search WEs and tickets by keyword |
 
@@ -58,7 +61,7 @@ _work_efforts_/
 ### Create Ticket
 ```javascript
 {
-  "work_effort_path": "/path/to/repo/_work_efforts_/WE-251227-a1b2_api_architecture",
+  "work_effort_path": "/path/to/repo/_work_efforts/WE-251227-a1b2_api_architecture",
   "title": "Add error handling",
   "description": "Implement proper error handling for API calls",
   "acceptance_criteria": [
