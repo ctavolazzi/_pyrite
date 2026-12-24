@@ -195,6 +195,18 @@ console.log('refuse completing with open tickets');
   check(!r.isError, 'update_ticket completes a ticket whose status was quoted, so its work effort can close');
 }
 {
+  const repo = await tmpRepo();
+  const { text } = await call('create_work_effort', { repo_path: repo, title: 'Quoted hub', objective: 'o' });
+  const weDir = weDirOf(text);
+  const index = await indexOf(weDir);
+  await setTicketStatusLine(index, 'status: "active"');
+  await call('update_work_effort', { work_effort_path: weDir, status: 'completed' });
+  check(statusOf(await fs.readFile(index, 'utf-8')) === 'completed', 'a hub whose status was quoted is completed on disk');
+  await fs.writeFile(index, (await fs.readFile(index, 'utf-8')).replace(/^status:.*\n/m, ''));
+  const r = await call('update_work_effort', { work_effort_path: weDir, status: 'completed' });
+  check(r.isError && /No status field/.test(r.text), 'update_work_effort says so when the hub has no status field');
+}
+{
   const repo = await tmpRepo(['_work_efforts_']);
   const { text } = await call('create_work_effort', { repo_path: repo, title: 'Old ledger', objective: 'o', tickets: ['a'] });
   const r = await call('update_work_effort', { work_effort_path: weDirOf(text), status: 'completed' });

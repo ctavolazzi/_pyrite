@@ -634,7 +634,10 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
       
       // Update status
       if (status) {
-        content = content.replace(/^status:\s*\w+/m, `status: ${status}`);
+        if (!/^status:.*$/m.test(content)) {
+          throw new Error(`No status field in ${indexFile}. Add "status: ${status}" to its frontmatter.`);
+        }
+        content = content.replace(/^status:.*$/m, `status: ${status}`);
       }
       
       // Update last_updated
