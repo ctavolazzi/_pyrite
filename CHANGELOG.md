@@ -2,6 +2,18 @@
 
 All notable changes to this project will be documented in this file.
 
+## [Unreleased]
+
+### Changed
+
+- **`pyrite we` and `pyrite ticket` use the repository you stand in.** The default ledger is `_work_efforts` at the git root of the current directory. It used to be Pyrite's own, from everywhere. To keep one ledger for everything, set `PYRITE_WORK_EFFORTS_DIR` or pass `--work-efforts-dir`
+- Hub ticket tables link with the plain file name, so each row has three cells. The first `we sync` on an older hub rewrites its table once
+- The work-efforts MCP server refuses to complete a work effort while a ticket is open, and writes `_work_efforts`. It still reads `_work_efforts_`
+
+### Fixed
+
+- The `pyrite` launcher works through a symlink
+
 ## [0.6.1] - 2025-12-31
 
 ### Added
