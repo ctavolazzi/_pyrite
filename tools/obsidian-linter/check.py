@@ -346,6 +346,23 @@ class ObsidianLinter:
 
         return fields
 
+    @staticmethod
+    def _is_table_row(content: str, pos: int) -> bool:
+        """
+        True when the line holding pos is a markdown table row.
+
+        A table row is a line whose first non-blank character is a pipe,
+        which is how every Tickets table the tools write is laid out. A row
+        written without its leading pipe is not recognised, and nor is a
+        table inside a blockquote. validate.py and fix-obsidian-links.py
+        apply the same rule.
+        """
+        line_start = content.rfind('\n', 0, pos) + 1
+        line_end = content.find('\n', pos)
+        if line_end == -1:
+            line_end = len(content)
+        return content[line_start:line_end].lstrip().startswith('|')
+
     def _check_wikilinks(self, file_path: Path, content: str) -> List[LintIssue]:
         """Check wikilink syntax and validate targets exist."""
         issues = []
@@ -354,12 +371,21 @@ class ObsidianLinter:
         # Find all wikilinks
         for match in self.WIKILINK_PATTERN.finditer(content):
             link_text = match.group(1)
+            parse_text = link_text
+
+            # A bare pipe ends a table cell, so on a table row a link with an
+            # alias has to be written [[page\|alias]]. Read that escaped pipe
+            # as the separator there, or the target keeps a trailing
+            # backslash and every such link is reported broken. Off a table
+            # row the text is parsed exactly as before.
+            if self._is_table_row(content, match.start()):
+                parse_text = link_text.replace('\\|', '|')
 
             # Handle [[page|alias]] format
-            if '|' in link_text:
-                target, alias = link_text.split('|', 1)
+            if '|' in parse_text:
+                target, alias = parse_text.split('|', 1)
             else:
-                target = link_text
+                target = parse_text
 
             target = target.strip()
 
