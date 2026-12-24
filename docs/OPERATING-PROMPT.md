@@ -49,8 +49,10 @@ job commits there too.
 
 ## 3. THE COMMANDS THAT MATTER
 
-    # from anywhere. The ledger is $PYRITE_WORK_EFFORTS_DIR, else _work_efforts
-    # at the git root of the directory you stand in
+    # these work efforts live in _pyrite, so stand in it first. From any other
+    # repo the ledger is that repo's own _work_efforts, unless
+    # $PYRITE_WORK_EFFORTS_DIR names one
+    cd ~/Code/active/_pyrite
     python3 ~/Code/active/_pyrite/tools/work-effort/create.py list
     python3 ~/Code/active/_pyrite/tools/work-effort/create.py list --filter-status active
     python3 ~/Code/active/_pyrite/tools/work-effort/create.py sync  --we WE-260730-tfxo

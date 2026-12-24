@@ -44,6 +44,20 @@ python3 tools/github-health-check/check.py
 python3 tools/structure-check/check.py --fix
 ```
 
+### Track work in another repository
+
+Keep one clone of Pyrite anywhere and run it from inside the repository you want to track:
+
+```bash
+cd ~/your-repo
+mkdir _work_efforts        # once per repository
+~/path/to/_pyrite/pyrite we create --title "Ship checkout" --todo "Wire webhook"
+~/path/to/_pyrite/pyrite ticket create --we WE-YYMMDD-xxxx --title "Test it"
+~/path/to/_pyrite/pyrite we sync --we WE-YYMMDD-xxxx
+```
+
+The work effort is written to `_work_efforts/` at the git root of the directory you stand in. Run from inside the `_pyrite` clone, the same commands write to Pyrite's own `_work_efforts/`. To use one ledger from everywhere, set `PYRITE_WORK_EFFORTS_DIR` or pass `--work-efforts-dir`.
+
 ## Philosophy
 
 - **Configurable**: Adapt tools to your workflow, not the other way around
@@ -263,7 +277,7 @@ _pyrite/
 
 ### For Any Repository
 
-1. **Copy tools you need** from `tools/` into your project
+1. **Copy tools you need** from `tools/` into your project. `ticket` and `work-effort` also need `plugins/`, so run those two from a clone instead
 2. **Adapt paths** in scripts to match your structure
 3. **Configure AI hooks** in `.claude/` or `.cursor/` as needed
 
