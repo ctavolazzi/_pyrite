@@ -72,8 +72,10 @@ class GitHubHealthCheck:
 
             # Parse GitHub URL (handle both HTTPS and SSH)
             if "github.com" in url:
-                # Remove .git suffix
-                url = url.rstrip(".git")
+                # Remove the .git suffix. Not rstrip(".git"), which strips any
+                # trailing g, i, t or dot and turns my-kit into my-k.
+                if url.endswith(".git"):
+                    url = url[:-len(".git")]
 
                 if url.startswith("git@github.com:"):
                     parts = url.replace("git@github.com:", "").split("/")
