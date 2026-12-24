@@ -16,6 +16,7 @@ or a leading dash is not exotic: it is what happens the first time someone
 pastes a real todo list.
 """
 
+import ast
 import os
 import re
 import subprocess
@@ -329,6 +330,29 @@ with tempfile.TemporaryDirectory() as tmp:
     wid = we_id_from(r.stdout)
     check(wid is not None and index_of(ledger, wid) is not None,
           "we create through a symlink to a symlink writes into the given ledger")
+
+print("\nPython 3.9")
+# `str | None` in an annotation is a TypeError on 3.9 unless the file defers
+# annotations, and one of those stopped every `we` verb from starting there.
+# Read from the source, so the check works on any Python.
+
+
+def eager_unions(path):
+    """Lines whose annotation uses X | Y in a file that evaluates it."""
+    tree = ast.parse(path.read_text())
+    if any(isinstance(n, ast.ImportFrom) and n.module == "__future__"
+           and any(a.name == "annotations" for a in n.names) for n in tree.body):
+        return []
+    notes = [getattr(n, field, None) for n in ast.walk(tree)
+             for field in ("annotation", "returns")]
+    return sorted({b.lineno for a in notes if a is not None for b in ast.walk(a)
+                   if isinstance(b, ast.BinOp) and isinstance(b.op, ast.BitOr)})
+
+
+for path in (LAUNCHER, WE_TOOL, TKT_TOOL, REPO / "plugins" / "__init__.py",
+             REPO / "plugins" / "base.py", REPO / "plugins" / "helpers.py"):
+    found = eager_unions(Path(path))
+    check(not found, f"{Path(path).relative_to(REPO)} loads on 3.9 (X | Y at lines {found})")
 
 print("\ndefault ledger")
 # With no --work-efforts-dir both tools used to read and write this

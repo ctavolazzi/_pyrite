@@ -22,6 +22,8 @@ Usage:
   pyrite we list
 """
 
+from __future__ import annotations  # `str | None` below, on Python 3.9
+
 import re
 import sys
 from pathlib import Path
