@@ -160,20 +160,28 @@ File it, do not fix it. Scope creep dressed as helpfulness is how a two-ticket
 session becomes an unreviewable diff.
 
     python3 ~/Code/active/_pyrite/tools/ticket/create.py create \
+      --work-efforts-dir ~/Code/active/_pyrite/_work_efforts \
       --we WE-260730-tfxo \
       --title "explore silently ignores unknown CLI flags, unlike run" \
       --desc "Found by passing --dir to explore: accepted, ignored, no message."
 
-That is a real ticket filed exactly that way, mid-session, instead of being
+`--work-efforts-dir` names the ledger, so this works from whichever repo you are
+in. Without it the ticket is looked up in that repo's own `_work_efforts`.
+
+That is a real ticket filed that way, mid-session, instead of being
 fixed inside an unrelated commit.
 
 ---
 
 ## 8. STARTING A SESSION
 
-    python3 ~/Code/active/_pyrite/tools/work-effort/create.py list --filter-status active
+    python3 ~/Code/active/_pyrite/tools/work-effort/create.py list --filter-status active \
+      --work-efforts-dir ~/Code/active/_pyrite/_work_efforts
     git -C <repo> status -sb
     git -C <repo> log --oneline -10
+
+The first command lists the work efforts kept in `_pyrite`. For a repo that keeps
+its own, run it again inside that repo without the flag.
 
 Then pick ONE work effort. Ask which, if more than one is live and they pull in
 different directions. Only one thread in this workspace has revenue attached
