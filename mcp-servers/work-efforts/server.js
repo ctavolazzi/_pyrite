@@ -675,9 +675,15 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
       
       let content = await fs.readFile(ticket_path, 'utf-8');
       
-      // Update status
+      // Update status. Match the whole line, so a quoted value is replaced too,
+      // and fail when there is no line to change, as `pyrite ticket status` does.
+      // Reporting success here would leave the ticket open, and an open ticket
+      // now blocks completing its work effort.
       if (status) {
-        content = content.replace(/^status:\s*\w+/m, `status: ${status}`);
+        if (!/^status:.*$/m.test(content)) {
+          throw new Error(`No status field in ${path.basename(ticket_path)}. Add "status: ${status}" to its frontmatter.`);
+        }
+        content = content.replace(/^status:.*$/m, `status: ${status}`);
       }
       
       // Add files changed

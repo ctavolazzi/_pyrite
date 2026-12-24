@@ -181,6 +181,18 @@ console.log('refuse completing with open tickets');
   await fs.writeFile(t1, (await fs.readFile(t1, 'utf-8')).replace(/^status:.*\n/m, ''));
   const r = await call('update_work_effort', { work_effort_path: weDir, status: 'completed' });
   check(r.isError && /001\s+unknown/.test(r.text), 'a ticket with no status field counts as open');
+  const u = await call('update_ticket', { ticket_path: t1, status: 'completed' });
+  check(u.isError && /No status field/.test(u.text), 'update_ticket says so when there is no status field to change');
+}
+{
+  const repo = await tmpRepo();
+  const { text } = await call('create_work_effort', { repo_path: repo, title: 'Quoted open', objective: 'o', tickets: ['a'] });
+  const weDir = weDirOf(text);
+  const [t1] = await ticketPaths(weDir);
+  await setTicketStatusLine(t1, 'status: "pending"');
+  await call('update_ticket', { ticket_path: t1, status: 'completed' });
+  const r = await call('update_work_effort', { work_effort_path: weDir, status: 'completed' });
+  check(!r.isError, 'update_ticket completes a ticket whose status was quoted, so its work effort can close');
 }
 {
   const repo = await tmpRepo(['_work_efforts_']);
