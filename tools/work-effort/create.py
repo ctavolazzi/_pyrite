@@ -133,7 +133,7 @@ def cmd_create(
     ]
 
     if dry_run:
-        print(f"Would create: {work_efforts_dir.name}/{folder_name}/")
+        print(f"Would create: {work_efforts_dir / folder_name}/")
         print(f"  index:  {we_id}_index.md")
         if planned:
             for ticket in planned:
@@ -171,7 +171,9 @@ def cmd_create(
         tickets=planned,
     ))
 
-    print(f"Created: {folder_path.relative_to(work_efforts_dir.parent)}")
+    # The full path. "_work_efforts/..." reads as if it landed where you stand,
+    # and the ledger may be a flag's, the env var's or the fallback's.
+    print(f"Created: {folder_path}")
     print(f"  ID: {we_id}")
     print(f"  Tickets: {len(planned)}")
     for ticket in planned:

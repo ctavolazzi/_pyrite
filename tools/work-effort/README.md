@@ -85,7 +85,7 @@ condition, not something this tool introduces.
 
 ```bash
 python3 tools/work-effort/verify.py       # 28 checks on plugins/helpers.py
-python3 tools/work-effort/verify_cli.py   # 89 checks on the CLI surface
+python3 tools/work-effort/verify_cli.py   # 91 checks on the CLI surface
 pyrite lint --scope _work_efforts/WE-260730-tfxo_sightglass_follow_through
 ```
 

@@ -429,6 +429,15 @@ with tempfile.TemporaryDirectory() as tmp:
     elsewhere.mkdir(parents=True)
     r = bare(WE_TOOL, deep, "list", env={ENV_NAME: str(elsewhere)})
     check(f"in {elsewhere}" in r.stdout, f"{ENV_NAME} beats the git root")
+    written = tmp / "written" / "_work_efforts"
+    written.mkdir(parents=True)
+    r = bare(WE_TOOL, deep, "create", "--title", "Probe", "--todo", "one",
+             env={ENV_NAME: str(written)})
+    check(f"Created: {written}{os.sep}" in r.stdout,
+          "we create prints the full path, so a write to another ledger shows")
+    r = bare(TKT_TOOL, deep, "create", "--we", we_id_from(r.stdout) or "WE-none",
+             "--title", "Two", env={ENV_NAME: str(written)})
+    check(f"Created: {written}{os.sep}" in r.stdout, "and so does ticket create")
     r = bare(WE_TOOL, deep, "list", "--work-efforts-dir", str(worktree / "_work_efforts"),
              env={ENV_NAME: str(elsewhere)})
     check(f"in {worktree / '_work_efforts'}" in r.stdout,

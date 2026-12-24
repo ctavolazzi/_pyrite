@@ -55,7 +55,7 @@ def cmd_create(work_efforts_dir: Path, we_id: str, title: str, description: str 
         labels=["pyrite"],
     )
 
-    print(f"Created: {ticket_path.relative_to(base)}")
+    print(f"Created: {ticket_path}")
     print(f"  ID: {ticket_id}")
     return 0
 
