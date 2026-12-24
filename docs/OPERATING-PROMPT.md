@@ -63,7 +63,7 @@ job commits there too.
 
     # before believing the tooling
     python3 ~/Code/active/_pyrite/tools/work-effort/verify.py            # 28 checks
-    python3 ~/Code/active/_pyrite/tools/work-effort/verify_cli.py        # 91 checks
+    python3 ~/Code/active/_pyrite/tools/work-effort/verify_cli.py        # 92 checks
     python3 ~/Code/active/_pyrite/tools/work-effort/verify_edge_cases.py # 57 checks
     python3 ~/Code/active/_pyrite/tools/obsidian-linter/verify_readonly.py
 

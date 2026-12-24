@@ -350,7 +350,8 @@ def eager_unions(path):
 
 
 for path in (LAUNCHER, WE_TOOL, TKT_TOOL, REPO / "plugins" / "__init__.py",
-             REPO / "plugins" / "base.py", REPO / "plugins" / "helpers.py"):
+             REPO / "plugins" / "base.py", REPO / "plugins" / "helpers.py",
+             REPO / "plugins" / "daily_note" / "plugin.py"):
     found = eager_unions(Path(path))
     check(not found, f"{Path(path).relative_to(REPO)} loads on 3.9 (X | Y at lines {found})")
 
