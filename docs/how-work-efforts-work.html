@@ -295,7 +295,8 @@ reference. Those two rules together leave exactly one legal form.</p>
 </table>
 </div>
 
-<p>So the link must contain the full filename stem, with an alias so a human still reads a short ID.
+<p>So the link must contain the full filename stem. The hub table uses the stem alone, because the pipe in an
+alias would split the table cell. Outside a table an alias keeps the short ID readable.
 And the stem is not something you can type from memory, because titles get sanitised and
 <strong>truncated at 50 characters</strong>.</p>
 

@@ -49,7 +49,10 @@ job commits there too.
 
 ## 3. THE COMMANDS THAT MATTER
 
-    # from anywhere
+    # these work efforts live in _pyrite, so stand in it first. From any other
+    # repo the ledger is that repo's own _work_efforts, unless
+    # $PYRITE_WORK_EFFORTS_DIR names one
+    cd ~/Code/active/_pyrite
     python3 ~/Code/active/_pyrite/tools/work-effort/create.py list
     python3 ~/Code/active/_pyrite/tools/work-effort/create.py list --filter-status active
     python3 ~/Code/active/_pyrite/tools/work-effort/create.py sync  --we WE-260730-tfxo
@@ -59,8 +62,8 @@ job commits there too.
     python3 ~/Code/active/_pyrite/tools/ticket/create.py status --id TKT-tfxo-009 --status completed
 
     # before believing the tooling
-    python3 ~/Code/active/_pyrite/tools/work-effort/verify.py            # 25 checks
-    python3 ~/Code/active/_pyrite/tools/work-effort/verify_cli.py        # 59 checks
+    python3 ~/Code/active/_pyrite/tools/work-effort/verify.py            # 28 checks
+    python3 ~/Code/active/_pyrite/tools/work-effort/verify_cli.py        # 92 checks
     python3 ~/Code/active/_pyrite/tools/work-effort/verify_edge_cases.py # 57 checks
     python3 ~/Code/active/_pyrite/tools/obsidian-linter/verify_readonly.py
 
@@ -157,20 +160,28 @@ File it, do not fix it. Scope creep dressed as helpfulness is how a two-ticket
 session becomes an unreviewable diff.
 
     python3 ~/Code/active/_pyrite/tools/ticket/create.py create \
+      --work-efforts-dir ~/Code/active/_pyrite/_work_efforts \
       --we WE-260730-tfxo \
       --title "explore silently ignores unknown CLI flags, unlike run" \
       --desc "Found by passing --dir to explore: accepted, ignored, no message."
 
-That is a real ticket filed exactly that way, mid-session, instead of being
+`--work-efforts-dir` names the ledger, so this works from whichever repo you are
+in. Without it the ticket is looked up in that repo's own `_work_efforts`.
+
+That is a real ticket filed that way, mid-session, instead of being
 fixed inside an unrelated commit.
 
 ---
 
 ## 8. STARTING A SESSION
 
-    python3 ~/Code/active/_pyrite/tools/work-effort/create.py list --filter-status active
+    python3 ~/Code/active/_pyrite/tools/work-effort/create.py list --filter-status active \
+      --work-efforts-dir ~/Code/active/_pyrite/_work_efforts
     git -C <repo> status -sb
     git -C <repo> log --oneline -10
+
+The first command lists the work efforts kept in `_pyrite`. For a repo that keeps
+its own, run it again inside that repo without the flag.
 
 Then pick ONE work effort. Ask which, if more than one is live and they pull in
 different directions. Only one thread in this workspace has revenue attached

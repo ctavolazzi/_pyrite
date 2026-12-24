@@ -42,7 +42,7 @@ pyrite we list --filter-status active
 | `--we` | `-w` | Use this work effort ID instead of generating one |
 | `--filter-status` | | list only: show work efforts with this status |
 | `--dry-run` | | Report what would be created, write nothing |
-| `--work-efforts-dir` | | Base directory (default: `_work_efforts`) |
+| `--work-efforts-dir` | | Base directory. Default: `$PYRITE_WORK_EFFORTS_DIR`, else `_work_efforts` at the git root of the current directory, else, outside any git repo, the nearest `_work_efforts` at or above it, else this checkout's own `_work_efforts` with a note on stderr. It must already exist |
 
 ## What gets written
 
@@ -65,9 +65,14 @@ key for a ticket is its full filename stem. So:
 |------|--------|
 | `TKT-tfxo-001` bare | flagged: unlinked reference |
 | `[[TKT-tfxo-001]]` | flagged: broken wikilink, target not found |
+| `[[TKT-tfxo-001_wire_page_coverage]]` | resolves |
 | `[[TKT-tfxo-001_wire_page_coverage\|TKT-tfxo-001]]` | resolves |
 
-Only the third form satisfies both linter rules. `sanitize_title` truncates at 50
+The last two forms satisfy both linter rules. The hub's Tickets table uses the
+bare stem, because inside a table the pipe in an alias is a cell delimiter: a GFM
+parser splits `[[stem|id]]` across two cells and the row no longer matches the
+header. Escaping it as `\|` keeps the table whole, but the linter then reads the
+target as `stem\` and reports a broken link. `sanitize_title` truncates at 50
 characters, so the stem is not derivable by eye. `ticket_file_stem()` in
 `plugins/helpers.py` is shared by the code that writes the file and the code that
 links to it, which is what keeps them from drifting apart. Do not inline it.
@@ -79,8 +84,8 @@ condition, not something this tool introduces.
 ## Verification
 
 ```bash
-python3 tools/work-effort/verify.py       # 25 checks on plugins/helpers.py
-python3 tools/work-effort/verify_cli.py   # 52 checks on the CLI surface
+python3 tools/work-effort/verify.py       # 28 checks on plugins/helpers.py
+python3 tools/work-effort/verify_cli.py   # 92 checks on the CLI surface
 pyrite lint --scope _work_efforts/WE-260730-tfxo_sightglass_follow_through
 ```
 

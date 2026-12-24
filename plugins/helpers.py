@@ -5,9 +5,11 @@ Common utilities for generating work effort IDs, sanitizing titles,
 and validating folder names using the naming linter.
 """
 
+import os
 import re
 import random
 import string
+import sys
 import importlib.util
 from datetime import datetime
 from pathlib import Path
@@ -292,6 +294,91 @@ def find_work_effort_by_id(base_path: Path, we_id: str) -> Optional[Path]:
     return None
 
 
+WORK_EFFORTS_ENV = "PYRITE_WORK_EFFORTS_DIR"
+_PYRITE_ROOT = Path(__file__).resolve().parent.parent
+
+
+def find_git_root(start: Path) -> Optional[Path]:
+    """
+    The nearest directory at or above start that holds a .git entry.
+
+    Walks the filesystem rather than running `git rev-parse`, which exits
+    128 in a repo owned by another user and would quietly send the caller
+    to the wrong ledger. A .git file (a worktree or a submodule) counts the
+    same as a .git directory.
+    """
+    for folder in (start, *start.parents):
+        if (folder / ".git").exists():
+            return folder
+    return None
+
+
+def resolve_work_efforts_dir(
+    flag: Optional[str] = None,
+    cwd: Optional[Path] = None,
+) -> tuple[Path, str]:
+    """
+    Pick the work effort ledger for `pyrite we` and `pyrite ticket`.
+    The first rule that applies wins:
+
+      1. the --work-efforts-dir flag
+      2. the PYRITE_WORK_EFFORTS_DIR environment variable
+      3. _work_efforts at the git root of the current directory
+      4. outside any git repo, the nearest _work_efforts at or above the
+         current directory
+      5. this _pyrite checkout's own _work_efforts, the old default. The
+         CLIs print a note when this rule is used, because a write from an
+         unrelated folder lands in this ledger
+
+    Rule 3 makes the tools work on the repo you stand in, from any
+    subdirectory of it. Inside this checkout it gives the old answer.
+
+    Returns:
+        (path, source): source says which rule chose the path, for errors
+    """
+    if flag:
+        return Path(flag).resolve(), "--work-efforts-dir"
+    env = os.environ.get(WORK_EFFORTS_ENV)
+    if env:
+        return Path(env).expanduser().resolve(), f"${WORK_EFFORTS_ENV}"
+    here = (cwd or Path.cwd()).resolve()
+    root = find_git_root(here)
+    if root:
+        return root / "_work_efforts", f"the git root of {here}"
+    for folder in (here, *here.parents):
+        if (folder / "_work_efforts").is_dir():
+            return folder / "_work_efforts", f"the nearest _work_efforts to {here}"
+    print(
+        f"Note: {here} is not in a git repo and has no _work_efforts, so this "
+        f"uses the _pyrite checkout's own ledger: {_PYRITE_ROOT / '_work_efforts'}",
+        file=sys.stderr,
+    )
+    return (
+        _PYRITE_ROOT / "_work_efforts",
+        f"the fallback to this _pyrite checkout ({here} is not in a git repo)",
+    )
+
+
+def missing_work_efforts_dir_message(path: Path, source: str) -> str:
+    """
+    The error both CLIs print when the chosen ledger does not exist.
+
+    Some repos keep their ledger in _work_efforts_ on purpose. The tools
+    never pick that up on their own, but the message points at it.
+    """
+    lines = [
+        f"Error: Work efforts directory not found: {path}",
+        f"  Chosen by {source}. Create it, pass --work-efforts-dir, "
+        f"or set {WORK_EFFORTS_ENV}.",
+    ]
+    underscored = path.with_name(path.name + "_")
+    if path.name == "_work_efforts" and underscored.is_dir():
+        lines.append(
+            f"  {underscored} exists. To use it, pass --work-efforts-dir {underscored}"
+        )
+    return "\n".join(lines)
+
+
 def generate_ticket_id(we_id: str, sequence: int) -> str:
     """
     Generate a ticket ID in TKT-xxxx-NNN format
@@ -514,8 +601,11 @@ last_updated: {created_iso}
         for ticket in tickets:
             stem = ticket_file_stem(ticket['id'], ticket['title'])
             ticket_status = ticket.get('status', 'pending')
+            # No alias: the pipe in [[stem|id]] is a cell delimiter to a GFM
+            # parser and splits the row. See cmd_sync in
+            # tools/work-effort/create.py, which writes the same row.
             content += (
-                f"| [[{stem}|{ticket['id']}]] "
+                f"| [[{stem}]] "
                 f"| {escape_table_cell(ticket['title'])} "
                 f"| {ticket_status} |\n"
             )

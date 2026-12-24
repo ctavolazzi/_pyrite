@@ -100,8 +100,9 @@ def unescaped_pipes(row):
     Counting RAW pipes is the wrong instrument and was already shipped once as
     a hollow check: the fix emits \\| which still contains the character, so a
     raw count passes whether or not the bug is present. A correct data row has
-    exactly five: four cell delimiters plus the one inside [[stem|ID]], which
-    is Obsidian link syntax and is deliberately not escaped.
+    exactly four, the cell delimiters of a three-column row. The link is a
+    bare [[stem]] with no alias, because a pipe inside [[stem|ID]] is a cell
+    delimiter to a GFM parser.
     """
     return len(re.findall(r'(?<!\\)\|', row))
 
@@ -203,8 +204,8 @@ for title, label in HOSTILE:
         we(base, "sync", "--we", wid)
         check(dangling(base, wid) == [], f"[{label}] no dangling hub link")
         rows = ticket_rows(base, wid)
-        check(all(unescaped_pipes(r) == 5 for r in rows),
-              f"[{label}] every table row keeps exactly 5 unescaped pipes")
+        check(all(unescaped_pipes(r) == 4 for r in rows),
+              f"[{label}] every table row keeps exactly 4 unescaped pipes")
 
 print()
 print("== 4. the table stays a table when the title fights it ==")
@@ -217,8 +218,8 @@ with tempfile.TemporaryDirectory() as tmp:
 
     rows = ticket_rows(base, wid)
     counts = {unescaped_pipes(r) for r in rows}
-    check(counts == {5},
-          f"all rows have 5 unescaped pipes, got {sorted(counts)}")
+    check(counts == {4},
+          f"all rows have 4 unescaped pipes, got {sorted(counts)}")
 
     header = [ln for ln in hub_text(base, wid).splitlines()
               if ln.startswith("| Ticket")]

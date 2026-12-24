@@ -33,8 +33,9 @@ __version__ = "0.7.0"
 
 def get_repo_root():
     """Get the repository root directory."""
-    # Script is in repo root
-    return Path(__file__).parent.resolve()
+    # Script is in repo root. Resolve the script itself before taking its
+    # parent, so a symlink such as ~/bin/pyrite still finds the checkout.
+    return Path(__file__).resolve().parent
 
 
 def run_tool(script_path, args):

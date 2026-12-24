@@ -8,8 +8,9 @@
  * - Work Effort: WE-YYMMDD-xxxx (date + 4-char random alphanumeric)
  * - Ticket: TKT-xxxx-NNN (parent's suffix + sequential number)
  * 
- * Folder Structure:
- * _work_efforts_/
+ * Folder Structure (the name the CLI in tools/work-effort writes; a repo that
+ * has only _work_efforts_ keeps using that one):
+ * _work_efforts/
  * ├── WE-251227-a1b2_title/
  * │   ├── WE-251227-a1b2_index.md
  * │   └── tickets/
@@ -79,6 +80,79 @@ async function getNextTicketNumber(ticketsDir) {
   } catch {
     return 1;
   }
+}
+
+// Ledger folder names, in order of preference. The CLI writes _work_efforts.
+// Earlier versions of this server wrote _work_efforts_, and some repos keep
+// that name on purpose, so it is still read, and still written to when it is
+// the only one present. Same order as mcp-servers/dashboard/lib/parser.js.
+const LEDGER_DIR_NAMES = ['_work_efforts', '_work_efforts_'];
+const NO_LEDGER_TEXT = 'No _work_efforts or _work_efforts_ directory found';
+
+/**
+ * Ledger folders that exist under a repo, in order of preference
+ */
+async function existingLedgerDirs(repoPath) {
+  const found = [];
+  for (const name of LEDGER_DIR_NAMES) {
+    const dir = path.join(repoPath, name);
+    try {
+      if ((await fs.stat(dir)).isDirectory()) found.push(dir);
+    } catch {}
+  }
+  return found;
+}
+
+/**
+ * The ledger folder new work efforts go in: the first one present, else _work_efforts
+ */
+async function ledgerDirForWrite(repoPath) {
+  const [first] = await existingLedgerDirs(repoPath);
+  return first || path.join(repoPath, LEDGER_DIR_NAMES[0]);
+}
+
+/**
+ * Every entry of every ledger folder given, as { dir, entry } pairs
+ */
+async function readLedgerEntries(ledgerDirs) {
+  const entries = [];
+  for (const dir of ledgerDirs) {
+    for (const entry of await fs.readdir(dir, { withFileTypes: true })) {
+      entries.push({ dir, entry });
+    }
+  }
+  return entries;
+}
+
+/**
+ * Read one frontmatter field the way read_ticket in tools/work-effort/create.py does
+ */
+function frontmatterField(content, key) {
+  const match = content.match(new RegExp(`^${key}:\\s*(.+)$`, 'm'));
+  return match ? match[1].trim().replace(/^["']+|["']+$/g, '') : undefined;
+}
+
+/**
+ * Tickets in a work effort whose status is not completed, as "ID  status" lines.
+ * Reads tickets/TKT-*.md, the same files `pyrite we close` reads.
+ */
+async function openTickets(workEffortPath) {
+  const ticketsDir = path.join(workEffortPath, 'tickets');
+  let files = [];
+  try {
+    files = (await fs.readdir(ticketsDir)).filter(f => /^TKT-.*\.md$/.test(f)).sort();
+  } catch (err) {
+    if (err.code !== 'ENOENT') throw err;
+  }
+  const open = [];
+  for (const file of files) {
+    const content = await fs.readFile(path.join(ticketsDir, file), 'utf-8');
+    const status = frontmatterField(content, 'status');
+    if (status !== 'completed') {
+      open.push(`${frontmatterField(content, 'id') || file}  ${status || 'unknown'}`);
+    }
+  }
+  return open;
 }
 
 /**
@@ -292,7 +366,7 @@ server.setRequestHandler(ListToolsRequestSchema, async () => ({
     },
     {
       name: 'update_work_effort',
-      description: 'Update a work effort status or add progress notes',
+      description: 'Update a work effort status or add progress notes. Setting status to completed is refused while any ticket is not completed.',
       inputSchema: {
         type: 'object',
         properties: {
@@ -354,7 +428,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
       const slug = createSlug(title);
       const folderName = `${weId}_${slug}`;
       
-      const workEffortsDir = path.join(repo_path, '_work_efforts_');
+      const workEffortsDir = await ledgerDirForWrite(repo_path);
       const weDir = path.join(workEffortsDir, folderName);
       const ticketsDir = path.join(weDir, 'tickets');
       
@@ -432,14 +506,18 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
     // ========================================================================
     if (name === 'list_work_efforts') {
       const { repo_path, status = 'all' } = args;
-      const workEffortsDir = path.join(repo_path, '_work_efforts_');
+      const ledgerDirs = await existingLedgerDirs(repo_path);
+      if (ledgerDirs.length === 0) {
+        return { content: [{ type: 'text', text: NO_LEDGER_TEXT }] };
+      }
       
       const results = [];
       
       try {
-        const entries = await fs.readdir(workEffortsDir, { withFileTypes: true });
+        // Read every ledger folder present, so nothing listed before is hidden
+        const entries = await readLedgerEntries(ledgerDirs);
         
-        for (const entry of entries) {
+        for (const { dir: workEffortsDir, entry } of entries) {
           if (!entry.isDirectory()) continue;
           if (!entry.name.match(/^WE-\d{6}-\w{4}/)) continue;
           
@@ -470,7 +548,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
         }
       } catch (err) {
         if (err.code === 'ENOENT') {
-          return { content: [{ type: 'text', text: 'No _work_efforts_ directory found' }] };
+          return { content: [{ type: 'text', text: NO_LEDGER_TEXT }] };
         }
         throw err;
       }
@@ -539,9 +617,27 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
       const indexPath = path.join(work_effort_path, indexFile);
       let content = await fs.readFile(indexPath, 'utf-8');
       
+      // Refuse to complete while a ticket is open, as `pyrite we close` does.
+      // Checked before any change, so a refused call writes nothing. Unlike
+      // the CLI, a work effort with no tickets is not refused, so calls that
+      // worked before still work.
+      if (status === 'completed') {
+        const open = await openTickets(work_effort_path);
+        if (open.length > 0) {
+          throw new Error(
+            `Refusing to complete ${path.basename(work_effort_path)}: ` +
+            `${open.length} ticket(s) still open\n  ${open.join('\n  ')}\n` +
+            'Set each one to completed with update_ticket first.'
+          );
+        }
+      }
+      
       // Update status
       if (status) {
-        content = content.replace(/^status:\s*\w+/m, `status: ${status}`);
+        if (!/^status:.*$/m.test(content)) {
+          throw new Error(`No status field in ${indexFile}. Add "status: ${status}" to its frontmatter.`);
+        }
+        content = content.replace(/^status:.*$/m, `status: ${status}`);
       }
       
       // Update last_updated
@@ -582,9 +678,15 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
       
       let content = await fs.readFile(ticket_path, 'utf-8');
       
-      // Update status
+      // Update status. Match the whole line, so a quoted value is replaced too,
+      // and fail when there is no line to change, as `pyrite ticket status` does.
+      // Reporting success here would leave the ticket open, and an open ticket
+      // now blocks completing its work effort.
       if (status) {
-        content = content.replace(/^status:\s*\w+/m, `status: ${status}`);
+        if (!/^status:.*$/m.test(content)) {
+          throw new Error(`No status field in ${path.basename(ticket_path)}. Add "status: ${status}" to its frontmatter.`);
+        }
+        content = content.replace(/^status:.*$/m, `status: ${status}`);
       }
       
       // Add files changed
@@ -628,15 +730,18 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
     // ========================================================================
     if (name === 'search_work_efforts') {
       const { repo_path, query, include_tickets = true } = args;
-      const workEffortsDir = path.join(repo_path, '_work_efforts_');
+      const ledgerDirs = await existingLedgerDirs(repo_path);
+      if (ledgerDirs.length === 0) {
+        return { content: [{ type: 'text', text: NO_LEDGER_TEXT }] };
+      }
       const searchQuery = query.toLowerCase();
       
       const results = [];
       
       try {
-        const entries = await fs.readdir(workEffortsDir, { withFileTypes: true });
+        const entries = await readLedgerEntries(ledgerDirs);
         
-        for (const entry of entries) {
+        for (const { dir: workEffortsDir, entry } of entries) {
           if (!entry.isDirectory()) continue;
           if (!entry.name.match(/^WE-\d{6}-\w{4}/)) continue;
           
@@ -678,7 +783,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
         }
       } catch (err) {
         if (err.code === 'ENOENT') {
-          return { content: [{ type: 'text', text: 'No _work_efforts_ directory found' }] };
+          return { content: [{ type: 'text', text: NO_LEDGER_TEXT }] };
         }
         throw err;
       }

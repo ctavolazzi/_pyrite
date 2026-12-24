@@ -20,6 +20,8 @@ Usage:
     result = bridge.ensure_note("2026-04-08")  # create tomorrow's note
 """
 
+from __future__ import annotations  # `str | None` below, on Python 3.9
+
 import re
 import sys
 import uuid

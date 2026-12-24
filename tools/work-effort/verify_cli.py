@@ -16,6 +16,8 @@ or a leading dash is not exotic: it is what happens the first time someone
 pastes a real todo list.
 """
 
+import ast
+import os
 import re
 import subprocess
 import sys
@@ -96,8 +98,8 @@ with tempfile.TemporaryDirectory() as tmp:
     # 1. A pipe in a title lands in a markdown table cell.
     #
     #    Counting raw pipes cannot test this, and my first attempt to do so
-    #    was simply wrong: a correct row already holds 5 of them, 4 cell
-    #    delimiters plus the one inside [[stem|ID]], and the fix escapes to
+    #    was simply wrong: a correct row already holds 4 of them, the cell
+    #    delimiters of a three-column row, and the fix escapes to
     #    \| which still contains the character. The question is how many CELLS
     #    a markdown renderer sees, so compare against a title with no pipe.
     def ticket_row(title):
@@ -119,6 +121,14 @@ with tempfile.TemporaryDirectory() as tmp:
         f"(piped {cell_count(piped_row)} vs plain {cell_count(plain_row)})",
     )
     check("a\\|b" in piped_row, "the pipe is escaped rather than dropped")
+    # The comparison above is relative, so it passes even when every row is
+    # one cell too wide. Pin the absolute count to the header row as well.
+    header_cells = cell_count("| Ticket | Title | Status |")
+    check(
+        cell_count(plain_row) == header_cells,
+        f"a ticket row has the header's cell count "
+        f"(row {cell_count(plain_row)} vs header {header_cells})",
+    )
 
     # 2. Hostile titles must survive a REAL yaml parser, not a naive one.
     #
@@ -283,6 +293,199 @@ with tempfile.TemporaryDirectory() as tmp:
     check(seq_we not in r.stdout, "status filter excludes an active one")
     r = tkt(base, "list", "--we", seq_we)
     check("tickets" in r.stdout, "ticket list runs for one work effort")
+
+print("\nlauncher through a symlink")
+# The launcher used to look for its tools beside the path it was started by.
+# Through a link such as ~/bin/pyrite that is ~/bin, so every verb failed
+# with "can't open file .../bin/tools/...". Each call starts outside the
+# checkout, the way a launcher on PATH is used.
+LAUNCHER = REPO / "pyrite"
+with tempfile.TemporaryDirectory() as tmp:
+    tmp = Path(tmp)
+    ledger = tmp / "_work_efforts"
+    ledger.mkdir()
+    bindir = tmp / "bin"
+    bindir.mkdir()
+    absolute = bindir / "pyrite"
+    absolute.symlink_to(LAUNCHER)
+    relative = bindir / "pyrite-relative"
+    relative.symlink_to(os.path.relpath(LAUNCHER, bindir))
+    chained = tmp / "pyrite-chained"
+    chained.symlink_to(absolute)
+
+    def via(link, *args):
+        return subprocess.run(
+            [sys.executable, str(link), *args, "--work-efforts-dir", str(ledger)],
+            capture_output=True, text=True, cwd=tmp,
+        )
+
+    r = via(absolute, "we", "list")
+    check(r.returncode == 0,
+          f"we list runs through an absolute symlink (stderr: {r.stderr.strip()[:70]})")
+    check("No work efforts found" in r.stdout, "the symlinked launcher reached the real tool")
+    r = via(relative, "ticket", "list")
+    check(r.returncode == 0,
+          f"ticket list runs through a relative symlink (stderr: {r.stderr.strip()[:70]})")
+    r = via(chained, "we", "create", "--title", "Through a link", "--todo", "one")
+    wid = we_id_from(r.stdout)
+    check(wid is not None and index_of(ledger, wid) is not None,
+          "we create through a symlink to a symlink writes into the given ledger")
+
+print("\nPython 3.9")
+# `str | None` in an annotation is a TypeError on 3.9 unless the file defers
+# annotations, and one of those stopped every `we` verb from starting there.
+# Read from the source, so the check works on any Python.
+
+
+def eager_unions(path):
+    """Lines whose annotation uses X | Y in a file that evaluates it."""
+    tree = ast.parse(path.read_text())
+    if any(isinstance(n, ast.ImportFrom) and n.module == "__future__"
+           and any(a.name == "annotations" for a in n.names) for n in tree.body):
+        return []
+    notes = [getattr(n, field, None) for n in ast.walk(tree)
+             for field in ("annotation", "returns")]
+    return sorted({b.lineno for a in notes if a is not None for b in ast.walk(a)
+                   if isinstance(b, ast.BinOp) and isinstance(b.op, ast.BitOr)})
+
+
+for path in (LAUNCHER, WE_TOOL, TKT_TOOL, REPO / "plugins" / "__init__.py",
+             REPO / "plugins" / "base.py", REPO / "plugins" / "helpers.py",
+             REPO / "plugins" / "daily_note" / "plugin.py"):
+    found = eager_unions(Path(path))
+    check(not found, f"{Path(path).relative_to(REPO)} loads on 3.9 (X | Y at lines {found})")
+
+print("\ndefault ledger")
+# With no --work-efforts-dir both tools used to read and write this
+# checkout's own _work_efforts, whatever repo you stood in. The default is
+# now $PYRITE_WORK_EFFORTS_DIR, else _work_efforts at the git root of the
+# cwd, and this checkout only outside any git repo. Nothing here may write
+# to this checkout's ledger: the one create runs only after a read-only
+# list has shown that the default points into the throwaway repo.
+ENV_NAME = "PYRITE_WORK_EFFORTS_DIR"
+OWN_LEDGER = REPO / "_work_efforts"
+own_before = sorted(p.name for p in OWN_LEDGER.iterdir())
+
+
+def bare(tool, cwd, *args, env=None):
+    """Run a tool with no --work-efforts-dir and no inherited env var."""
+    clean = {k: v for k, v in os.environ.items() if k != ENV_NAME}
+    clean.update(env or {})
+    return subprocess.run(
+        [sys.executable, str(tool), *args],
+        capture_output=True, text=True, cwd=cwd, env=clean,
+    )
+
+
+with tempfile.TemporaryDirectory() as tmp:
+    tmp = Path(tmp).resolve()
+    repo = tmp / "repo"
+    deep = repo / "sub" / "deeper"
+    deep.mkdir(parents=True)
+    (repo / ".git").mkdir()
+    ledger = repo / "_work_efforts"
+    ledger.mkdir()
+
+    r = bare(WE_TOOL, deep, "list")
+    points_here = r.returncode == 0 and f"in {ledger}" in r.stdout
+    check(points_here, "we list from two levels down reads <git root>/_work_efforts")
+    r = bare(TKT_TOOL, repo / "sub", "list")
+    check(r.returncode == 0 and "No tickets found" in r.stdout, "ticket list reads the same ledger")
+    if points_here:
+        r = bare(WE_TOOL, repo / "sub", "create", "--title", "Probe", "--todo", "one")
+        wid = we_id_from(r.stdout)
+        check(wid is not None and index_of(ledger, wid) is not None,
+              "we create with no flag writes into the repo you stand in")
+        tid = f"TKT-{wid.split('-')[-1]}-001" if wid else "TKT-none-001"
+        r = bare(TKT_TOOL, deep, "status", "--id", tid, "--status", "completed")
+        check(r.returncode == 0, "ticket status finds that ticket with no flag")
+    else:
+        check(False, "we create with no flag (not run: the default is not the temp repo)")
+        check(False, "ticket status with no flag (not run, as above)")
+
+    worktree = tmp / "worktree"
+    (worktree / "src").mkdir(parents=True)
+    (worktree / ".git").write_text("gitdir: /somewhere/else\n")
+    (worktree / "_work_efforts").mkdir()
+    r = bare(WE_TOOL, worktree / "src", "list")
+    check(f"in {worktree / '_work_efforts'}" in r.stdout,
+          "a .git file (a worktree or a submodule) marks the root too")
+
+    empty = tmp / "empty"
+    (empty / "sub").mkdir(parents=True)
+    (empty / ".git").mkdir()
+    # --dry-run, so a regression cannot write: the existence check comes first.
+    r = bare(WE_TOOL, empty / "sub", "create", "--title", "Probe", "--todo", "one", "--dry-run")
+    check(r.returncode == 1 and f"not found: {empty / '_work_efforts'}" in r.stderr,
+          "a repo with no _work_efforts is refused, and the error names its ledger")
+    check(ENV_NAME in r.stderr and "--work-efforts-dir" in r.stderr,
+          "the refusal says how to point somewhere else")
+    check(not (empty / "_work_efforts").exists(), "the refusal created nothing")
+    (empty / "_work_efforts_").mkdir()
+    r = bare(TKT_TOOL, empty, "list")
+    check(r.returncode == 1 and f"{empty / '_work_efforts_'} exists" in r.stderr,
+          "a _work_efforts_ ledger beside it is named, not used")
+
+    elsewhere = tmp / "elsewhere" / "_work_efforts"
+    elsewhere.mkdir(parents=True)
+    r = bare(WE_TOOL, deep, "list", env={ENV_NAME: str(elsewhere)})
+    check(f"in {elsewhere}" in r.stdout, f"{ENV_NAME} beats the git root")
+    written = tmp / "written" / "_work_efforts"
+    written.mkdir(parents=True)
+    r = bare(WE_TOOL, deep, "create", "--title", "Probe", "--todo", "one",
+             env={ENV_NAME: str(written)})
+    check(f"Created: {written}{os.sep}" in r.stdout,
+          "we create prints the full path, so a write to another ledger shows")
+    r = bare(TKT_TOOL, deep, "create", "--we", we_id_from(r.stdout) or "WE-none",
+             "--title", "Two", env={ENV_NAME: str(written)})
+    check(f"Created: {written}{os.sep}" in r.stdout, "and so does ticket create")
+    r = bare(WE_TOOL, deep, "list", "--work-efforts-dir", str(worktree / "_work_efforts"),
+             env={ENV_NAME: str(elsewhere)})
+    check(f"in {worktree / '_work_efforts'}" in r.stdout,
+          f"--work-efforts-dir beats {ENV_NAME}")
+    r = bare(WE_TOOL, deep, "list",
+             env={ENV_NAME: "~/_work_efforts", "HOME": str(elsewhere.parent)})
+    check(f"in {elsewhere}" in r.stdout, f"a ~ in {ENV_NAME} is expanded")
+    r = bare(WE_TOOL, empty, "list", env={ENV_NAME: ""})
+    check(f"not found: {empty / '_work_efforts'}" in r.stderr,
+          f"an empty {ENV_NAME} counts as unset")
+
+    # Inside this checkout, and outside any git repo, the answer is the old one.
+    expected = we(OWN_LEDGER, "list").stdout
+    r = bare(WE_TOOL, REPO / "mcp-servers", "list")
+    check(r.returncode == 0 and r.stdout == expected,
+          "from a subdirectory of _pyrite the default is still its own ledger")
+    loose = tmp / "loose"
+    loose.mkdir()
+    if any((p / name).exists() for p in (loose, *loose.parents)
+           for name in (".git", "_work_efforts")):
+        print("  skip outside-git checks: the temp dir is inside a git repo or a ledger")
+    else:
+        r = bare(WE_TOOL, loose, "list")
+        check(r.returncode == 0 and r.stdout == expected,
+              "outside any git repo the default falls back to this checkout")
+        check(str(OWN_LEDGER) in r.stderr, "and a note on stderr names that ledger")
+
+        # A folder with a ledger but no git yet. This used to write into this
+        # checkout and print "Created: _work_efforts/...", which reads as if
+        # it had landed in the folder you were standing in.
+        nogit = tmp / "nogit"
+        (nogit / "sub").mkdir(parents=True)
+        (nogit / "_work_efforts").mkdir()
+        r = bare(WE_TOOL, nogit / "sub", "list")
+        points_here = f"in {nogit / '_work_efforts'}" in r.stdout
+        check(points_here and not r.stderr,
+              "with no git, a _work_efforts at or above the cwd is used, with no note")
+        if points_here:
+            r = bare(WE_TOOL, nogit / "sub", "create", "--title", "Probe", "--todo", "one")
+            wid = we_id_from(r.stdout)
+            check(wid is not None and index_of(nogit / "_work_efforts", wid) is not None,
+                  "and we create writes there")
+        else:
+            check(False, "we create with no git (not run: the default is not the temp folder)")
+
+check(sorted(p.name for p in OWN_LEDGER.iterdir()) == own_before,
+      "this checkout's own ledger was not touched")
 
 print(f"\n{checks} checks, {len(failures)} failed")
 for f in failures:

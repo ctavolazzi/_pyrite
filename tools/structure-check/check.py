@@ -12,6 +12,7 @@ Usage:
 """
 
 import os
+import shlex
 import sys
 import argparse
 from pathlib import Path
@@ -83,7 +84,7 @@ def check_path_exists(path: Path, expected_type: str) -> CheckResult:
             passed=False,
             message=f"Missing: {path}",
             fixable=(expected_type == "dir"),
-            fix_action=f"mkdir -p {path}" if expected_type == "dir" else ""
+            fix_action=f"mkdir -p {shlex.quote(str(path))}" if expected_type == "dir" else ""
         )
     
     if expected_type == "dir" and not path.is_dir():
@@ -198,7 +199,9 @@ def apply_fixes(results: list[CheckResult], repo_root: Path) -> int:
         if not result.passed and result.fixable and result.fix_action:
             # Only handle mkdir for now
             if result.fix_action.startswith("mkdir"):
-                path_str = result.fix_action.split()[-1]
+                # shlex, not str.split: a space in the repo path used to cut
+                # the path, and the folder was made somewhere else.
+                path_str = shlex.split(result.fix_action)[-1]
                 path = Path(path_str) if path_str.startswith("/") else repo_root / path_str
                 path.mkdir(parents=True, exist_ok=True)
                 print(f"🔧 Fixed: Created {path}")

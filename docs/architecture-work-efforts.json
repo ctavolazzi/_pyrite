@@ -120,7 +120,7 @@
       "kind": "service",
       "name": "obsidian-linter",
       "blurb": "Validates frontmatter, wiki-link targets and ticket-to-parent reciprocity.",
-      "detail": "Resolves a wiki-link only against an exact filename stem, which is why the hub links to the full stem with an alias rather than to a bare id.",
+      "detail": "Resolves a wiki-link only against an exact filename stem, which is why the hub links to the full stem rather than to a bare id.",
       "files": ["tools/obsidian-linter/check.py", "tools/obsidian-linter/lint.py"],
       "tech": ["python", "stdlib only"],
       "loc": 2905,
