@@ -423,12 +423,32 @@ with tempfile.TemporaryDirectory() as tmp:
           "from a subdirectory of _pyrite the default is still its own ledger")
     loose = tmp / "loose"
     loose.mkdir()
-    if any((p / ".git").exists() for p in (loose, *loose.parents)):
-        print("  skip outside-git fallback: the temp dir is inside a git repo")
+    if any((p / name).exists() for p in (loose, *loose.parents)
+           for name in (".git", "_work_efforts")):
+        print("  skip outside-git checks: the temp dir is inside a git repo or a ledger")
     else:
         r = bare(WE_TOOL, loose, "list")
         check(r.returncode == 0 and r.stdout == expected,
               "outside any git repo the default falls back to this checkout")
+        check(str(OWN_LEDGER) in r.stderr, "and a note on stderr names that ledger")
+
+        # A folder with a ledger but no git yet. This used to write into this
+        # checkout and print "Created: _work_efforts/...", which reads as if
+        # it had landed in the folder you were standing in.
+        nogit = tmp / "nogit"
+        (nogit / "sub").mkdir(parents=True)
+        (nogit / "_work_efforts").mkdir()
+        r = bare(WE_TOOL, nogit / "sub", "list")
+        points_here = f"in {nogit / '_work_efforts'}" in r.stdout
+        check(points_here and not r.stderr,
+              "with no git, a _work_efforts at or above the cwd is used, with no note")
+        if points_here:
+            r = bare(WE_TOOL, nogit / "sub", "create", "--title", "Probe", "--todo", "one")
+            wid = we_id_from(r.stdout)
+            check(wid is not None and index_of(nogit / "_work_efforts", wid) is not None,
+                  "and we create writes there")
+        else:
+            check(False, "we create with no git (not run: the default is not the temp folder)")
 
 check(sorted(p.name for p in OWN_LEDGER.iterdir()) == own_before,
       "this checkout's own ledger was not touched")

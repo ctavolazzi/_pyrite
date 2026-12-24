@@ -9,6 +9,7 @@ import os
 import re
 import random
 import string
+import sys
 import importlib.util
 from datetime import datetime
 from pathlib import Path
@@ -323,8 +324,11 @@ def resolve_work_efforts_dir(
       1. the --work-efforts-dir flag
       2. the PYRITE_WORK_EFFORTS_DIR environment variable
       3. _work_efforts at the git root of the current directory
-      4. this _pyrite checkout's own _work_efforts, the old default, used
-         only when the current directory is not inside a git repo
+      4. outside any git repo, the nearest _work_efforts at or above the
+         current directory
+      5. this _pyrite checkout's own _work_efforts, the old default. The
+         CLIs print a note when this rule is used, because a write from an
+         unrelated folder lands in this ledger
 
     Rule 3 makes the tools work on the repo you stand in, from any
     subdirectory of it. Inside this checkout it gives the old answer.
@@ -341,6 +345,14 @@ def resolve_work_efforts_dir(
     root = find_git_root(here)
     if root:
         return root / "_work_efforts", f"the git root of {here}"
+    for folder in (here, *here.parents):
+        if (folder / "_work_efforts").is_dir():
+            return folder / "_work_efforts", f"the nearest _work_efforts to {here}"
+    print(
+        f"Note: {here} is not in a git repo and has no _work_efforts, so this "
+        f"uses the _pyrite checkout's own ledger: {_PYRITE_ROOT / '_work_efforts'}",
+        file=sys.stderr,
+    )
     return (
         _PYRITE_ROOT / "_work_efforts",
         f"the fallback to this _pyrite checkout ({here} is not in a git repo)",

@@ -38,7 +38,7 @@ Tickets table matches the ticket files.
 | `--we` | `-w` | Work effort ID (required) |
 | `--title` | `-t` | Ticket title (required) |
 | `--desc` | `-d` | Ticket description |
-| `--work-efforts-dir` | | Base directory. Default: `$PYRITE_WORK_EFFORTS_DIR`, else `_work_efforts` at the git root of the current directory, else this checkout's own `_work_efforts` outside any git repo. It must already exist |
+| `--work-efforts-dir` | | Base directory. Default: `$PYRITE_WORK_EFFORTS_DIR`, else `_work_efforts` at the git root of the current directory, else, outside any git repo, the nearest `_work_efforts` at or above it, else this checkout's own `_work_efforts` with a note on stderr. It must already exist |
 
 ## Output
 
